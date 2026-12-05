@@ -191,8 +191,13 @@ cv.addEventListener("pointerdown",function(e){
   e.preventDefault();initAudio();
   const p=toV(e);
   if(state==="play"){doTap(p.x,p.y);return;}
-  for(const b of buttons){if(p.x>=b.x&&p.x<=b.x+b.w&&p.y>=b.y&&p.y<=b.y+b.h){b.fn();return;}}
 },{passive:false});
+// ボタンは「タップし終わったとき」に反応させる（iPhone はこのときしか別ページを開けない）
+cv.addEventListener("click",function(e){
+  if(state==="play")return;
+  const p=toV(e);
+  for(const b of buttons){if(p.x>=b.x&&p.x<=b.x+b.w&&p.y>=b.y&&p.y<=b.y+b.h){b.fn();return;}}
+});
 document.addEventListener("touchmove",function(e){e.preventDefault();},{passive:false});
 
 function share(){
@@ -202,15 +207,21 @@ function share(){
     `PKを止めろ！で${k.name}（${st}）のPKを${KICKS}本中${saves}本止めた！🧤\n#PKを止めろ #ブラウザゲーム`:
     `PKを止めろ！で${k.name}（${st}）に決められた…（${saves}本セーブ）⚽\n#PKを止めろ #ブラウザゲーム`;
   const url="https://twitter.com/intent/tweet?text="+encodeURIComponent(text)+"&url="+encodeURIComponent(SHARE_URL);
-  window.open(url,"_blank");
+  let w=null;try{w=window.open(url,"_blank");}catch(e){}
+  if(!w)location.href=url; // 別タブが開けないときは、このタブでXを開く
 }
 
 // ---- 音 ----
 let AC=null;
 function initAudio(){
-  if(AC){if(AC.state==="suspended")AC.resume();return;}
-  try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){AC=null;}
+  try{
+    if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
+    if(AC.state!=="running")AC.resume();
+    // iPhone は指を離したときの操作でないと音が出せないので、無音を1回鳴らして準備する
+    const b=AC.createBuffer(1,1,22050),src=AC.createBufferSource();src.buffer=b;src.connect(AC.destination);src.start(0);
+  }catch(e){}
 }
+["touchend","click","keydown"].forEach(function(ev){document.addEventListener(ev,initAudio,{passive:true});});
 function tone(f,d,type,vol,slide,delay){
   if(!AC)return;const t0=AC.currentTime+(delay||0);
   const o=AC.createOscillator(),g=AC.createGain();
